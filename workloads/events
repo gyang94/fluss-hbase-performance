@@ -1,0 +1,20 @@
+workload=benchmark.core.EventWorkload
+table=events
+
+# Shared by both launchers. recordcount is the total per table, across all threads.
+threadcount=32
+recordcount=100000000
+rows.per.user=1000
+verifypercent=1
+
+# Round 1 uses seed. Each subsequent round adds one.
+seed=20261216
+warmup.seed.offset=100
+
+# first-wave.sh check loads a separate small table and verifies B04 batches.
+check.recordcount=1000000
+check.operationcount=100
+check.verifypercent=100
+
+exporter=benchmark.core.WriteThroughputExporter
+measurement.interval=both

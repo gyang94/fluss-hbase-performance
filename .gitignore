@@ -1,0 +1,23 @@
+target/
+__pycache__/
+.idea/
+*.iml
+.DS_Store
+
+# Only the two shared defaults belong in the public configuration.
+/conf/*
+!/conf/fluss.properties
+!/conf/hbase.properties
+*.local.properties
+/machines.md
+.env
+.env.*
+*.keytab
+*.pem
+*.key
+*.jks
+*.p12
+
+# Benchmark output, diagnostics and raw reports
+/outputs/
+*.log
