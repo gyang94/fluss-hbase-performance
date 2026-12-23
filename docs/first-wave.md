@@ -39,11 +39,11 @@
 | `check.operationcount` | 100 | 小表校验执行的 B04 批数，至少等于线程数 |
 | `check.verifypercent` | 100 | 小表校验的内容抽验百分比 |
 
-临时调整时，第一波脚本可用 `export THREADS=8 INSERT_ROWS=20000000`，单端脚本可追加 `-threads 8 -p recordcount=20000000`。覆盖值优先于文件。小表校验沿用线程数，忽略 `INSERT_ROWS`。使用完临时设置后可执行 `unset THREADS INSERT_ROWS`。
+临时调整时，对比脚本可用 `export THREADS=8 INSERT_ROWS=20000000`，单端脚本可追加 `-threads 8 -p recordcount=20000000`。覆盖值优先于文件。小表校验沿用线程数，忽略 `INSERT_ROWS`。使用完临时设置后可执行 `unset THREADS INSERT_ROWS`。
 
 ### 场景定义在哪里
 
-[第一波脚本](../bin/first-wave.sh)按编号加载下面的文件，两端共用。默认值如下，修改后下一次启动就会生效。
+[对比脚本](../bin/compare.sh)按编号加载下面的文件，两端共用。默认值如下，修改后下一次启动就会生效。
 
 | 场景配置 | 主要参数 | 执行方式 |
 |---|---|---|
@@ -57,7 +57,7 @@
 - **共用同一张表**。每用户行数必须为正整数，能整除 `recordcount`，运行混合场景时还要至少等于线程数。表名后缀随之变化，例如设为 200 时为 `_c200`。调整总行数或每用户行数后，使用新表前缀从 I01 重新开始。
 - **调整计时**。B04 和 P01 的 `operationcount=0` 表示按时长运行。要按次数运行，将 `maxexecutiontime` 改为 0，并将 `operationcount` 设为正数。B04 的一次操作是一批键，P01 的一次操作是一个用户。预热使用 `warmup.seconds`。
 - **调整混合负载**。`mixed.read.percent` 取 0 到 100 的整数，剩余请求为更新。每 100 次按比例打乱，最后不足 100 次时实际比例可能略有偏差。正式请求数 `operationcount=0` 时取 `recordcount`，也可直接填写请求数。预热使用 `warmup.operationcount`。
-- **跳过预热**。将相应的 `warmup.seconds` 或 `warmup.operationcount` 设为 0。预热参数按 `键=整数` 格式填写，仅由第一波脚本读取。单端运行使用 `bin/ycsb.sh`，用 `-P workloads/B04.properties` 或 `-p scenario=B04` 选择场景，追加 `-p lookup.batch.size=200` 即可只改变本次运行。
+- **跳过预热**。将相应的 `warmup.seconds` 或 `warmup.operationcount` 设为 0。预热参数按 `键=整数` 格式填写，仅由对比脚本读取。单端运行使用 `bin/ycsb.sh`，用 `-P workloads/B04.properties` 或 `-p scenario=B04` 选择场景，追加 `-p lookup.batch.size=200` 即可只改变本次运行。
 
 [WorkloadSettings.java](../benchmark-core/src/main/java/benchmark/core/WorkloadSettings.java) 校验参数。[EventWorkload.java](../benchmark-core/src/main/java/benchmark/core/EventWorkload.java) 生成请求并打乱读写顺序，[BatchLookup.java](../benchmark-core/src/main/java/benchmark/core/BatchLookup.java) 负责批内抽样，[Query.java](../benchmark-core/src/main/java/benchmark/core/Query.java) 计算前缀范围和预期结果。
 
@@ -93,36 +93,36 @@
 
 在独立压测机上用 JDK 17 和 Maven 3.9 构建项目。在 `conf/fluss.local.properties` 填入 `bootstrap.servers`，在 `conf/hbase.local.properties` 填入 `hbase.zookeeper.quorum`。在项目根目录执行以下命令。
 
-**先做一次小表校验。** [第一波脚本](../bin/first-wave.sh)会依次访问两套集群。默认在小表上校验 100 批 B04 的全部结果，共 50,000 次键查询。
+**先做一次小表校验。** [对比脚本](../bin/compare.sh)会依次访问两套集群。默认在小表上校验 100 批 B04 的全部结果，共 50,000 次键查询。
 
 ```bash
 mvn clean verify
-bash bin/first-wave.sh check
+bash bin/compare.sh check
 ```
 
 **第一轮测新增，同时准备基线。** I01 成功后，核对两端的 `[INSERT-ACK], Operations` 都等于目标行数，确认数据可见。后续查询和更新直接使用该表，无需再次执行 `baseline`。如果自定义表前缀，后续命令也要传入同一前缀。
 
 ```bash
-bash bin/first-wave.sh I01 1
+bash bin/compare.sh I01 1
 ```
 
 **先测只读，再测更新。** 只读负载默认先预热 2 分钟，再独立测量 10 分钟。U01 跳过预热，在原表上完整更新一遍。核对两端的 `[UPDATE-ACK], Operations` 都等于 I01 写入的行数。
 
 ```bash
 for id in B04 P01 U01; do
-  bash bin/first-wave.sh "$id" 1 || break
+  bash bin/compare.sh "$id" 1 || break
 done
 ```
 
 **最后依次测 M01、M02。** 使用 U01 更新后的表。预热和正式测量分两个进程，分别等待所有写入确认。预热请求不计入正式结果，写入的数据保留在表中。
 
-正式请求数默认与本轮行数一致。可用 `MIXED_OPS` 临时覆盖配置文件的正式请求数，用 `MIXED_WARMUP_OPS` 临时覆盖预热请求数，设为 0 跳过预热。例如 `MIXED_WARMUP_OPS=100000 MIXED_OPS=20000000 bash bin/first-wave.sh M01 1`。
+正式请求数默认与本轮行数一致。可用 `MIXED_OPS` 临时覆盖配置文件的正式请求数，用 `MIXED_WARMUP_OPS` 临时覆盖预热请求数，设为 0 跳过预热。例如 `MIXED_WARMUP_OPS=100000 MIXED_OPS=20000000 bash bin/compare.sh M01 1`。
 
 | 读多写少 | 读写均衡 |
 |---|---|
-| `bash bin/first-wave.sh M01 1` | `bash bin/first-wave.sh M02 1` |
+| `bash bin/compare.sh M01 1` | `bash bin/compare.sh M02 1` |
 
-如需单独比较某个混合场景，也可以在新表上重新装载。以 M01 为例，执行 `bash bin/first-wave.sh baseline 1 wave1_r1_m01`，确认数据可见后执行 `bash bin/first-wave.sh M01 1 wave1_r1_m01`。脚本默认追加 `_c1000`。记录初始状态，并将结果与连续运行的结果分开报告。
+如需单独比较某个混合场景，也可以在新表上重新装载。以 M01 为例，执行 `bash bin/compare.sh baseline 1 wave1_r1_m01`，确认数据可见后执行 `bash bin/compare.sh M01 1 wave1_r1_m01`。脚本默认追加 `_c1000`。记录初始状态，并将结果与连续运行的结果分开报告。
 
 需要重复测量时，可将命令中的轮次 `1` 改为 `2`、`3`，从 I01 开始重复。脚本按轮次选择表名和随机种子，两端同轮使用同一组参数。
 

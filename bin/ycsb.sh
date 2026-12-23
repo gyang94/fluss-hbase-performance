@@ -49,7 +49,7 @@ local_config="$root/conf/$engine.local.properties"
 if [[ -f "$local_config" ]]; then
     properties+=(-P "$local_config")
 fi
-# -p scenario=ID is shorthand for loading the same profile as first-wave.sh.
+# -p scenario=ID is shorthand for loading the same profile as compare.sh.
 case $scenario in
     I01|B04|P01|U01|M01|M02) properties+=(-P "$root/workloads/$scenario.properties") ;;
 esac

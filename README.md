@@ -13,7 +13,7 @@
 
 ## 设置线程数和数据量
 
-[workloads/events](workloads/events) 是第一波脚本和单端脚本共用的配置文件。以下是正式测试的默认值。
+[workloads/events](workloads/events) 是对比脚本和单端脚本共用的配置文件。以下是正式测试的默认值。
 
 ```properties
 threadcount=32
@@ -33,7 +33,7 @@ rows.per.user=1000
 - 在 [M01.properties](workloads/M01.properties) 中改为 `mixed.read.percent=80`，每 100 次操作将包含 80 次点查和 20 次更新。[M02.properties](workloads/M02.properties) 可以独立修改。读比例取 0 到 100 的整数，更新比例自动补足。
 - 每个用户的行数由[共享配置](workloads/events)中的 `rows.per.user=1000` 决定。P01 读取该用户的全部行。改变这个值后，要从 I01 开始重新装载，整轮保持一致。
 
-[第一波脚本](bin/first-wave.sh)按文件配置自动预热。[单端脚本](bin/ycsb.sh)一次只跑一个阶段，用 `-P workloads/M01.properties` 或 `-p scenario=M01` 选择场景。命令行的 `-p` 可以临时覆盖参数。详见[各场景的配置项](docs/first-wave.md#场景定义在哪里)。
+[对比脚本](bin/compare.sh)按文件配置自动预热。[单端脚本](bin/ycsb.sh)一次只跑一个阶段，用 `-P workloads/M01.properties` 或 `-p scenario=M01` 选择场景。命令行的 `-p` 可以临时覆盖参数。详见[各场景的配置项](docs/first-wave.md#场景定义在哪里)。
 
 ## 构建与离线验证
 
@@ -66,23 +66,23 @@ python3 -B scripts/verify.py clean
 
 ## 运行
 
-**先确认目标是专用测试集群，并检查建库、建表、读写权限与可用容量。** 配好两端后，`bash bin/first-wave.sh check` 默认在每端建表、写入 100 万行，再执行 100 批 B04 校验。再次执行请用新的表前缀，例如 `bash bin/first-wave.sh check 1 trial2`。脚本不会自动删除测试表。
+**先确认目标是专用测试集群，并检查建库、建表、读写权限与可用容量。** 配好两端后，`bash bin/compare.sh check` 默认在每端建表、写入 100 万行，再执行 100 批 B04 校验。再次执行请用新的表前缀，例如 `bash bin/compare.sh check 1 trial2`。脚本不会自动删除测试表。
 
 ### 推荐的单轮对照测试
 
-使用[第一波脚本](bin/first-wave.sh)的第 1 轮参数。每端默认使用 32 个线程，不限速，Fluss 新表使用 WAL + COMPACTED。Fluss 每线程独立连接、异步写入，HBase 同步写入。默认正式种子为 `20261216`，预热种子为 `20261316`。B04 和 P01 使用默认 Lookup 参数，默认预热 120 秒，正式提交 600 秒。运行时间包含等待回调完成的时间。
+使用[对比脚本](bin/compare.sh)的第 1 轮参数。每端默认使用 32 个线程，不限速，Fluss 新表使用 WAL + COMPACTED。Fluss 每线程独立连接、异步写入，HBase 同步写入。默认正式种子为 `20261216`，预热种子为 `20261316`。B04 和 P01 使用默认 Lookup 参数，默认预热 120 秒，正式提交 600 秒。运行时间包含等待回调完成的时间。
 
 **按默认配置，以下命令会在每端新建一张表并写入 1 亿行，逻辑数据量约 102.4 GB，另需为副本、日志和快照预留空间。** 先完成上面的小表校验。两端装载完成后，核对各自的 `[WRITE]` 提交数和确认数均等于本轮总行数，并确认数据可见。
 
 ```bash
-bash bin/first-wave.sh I01 1
+bash bin/compare.sh I01 1
 ```
 
-接着在同一张表上依次执行批量点查、前缀扫描、全表更新和两种混合负载。保留前序操作及预热写入，混合场景默认各预热 100 万次、正式执行 1 亿次。如需临时覆盖默认值，第一波脚本支持 `THREADS` 和 `INSERT_ROWS`，混合负载还支持 `MIXED_WARMUP_OPS` 和 `MIXED_OPS`。同一轮的命令请沿用相同的环境变量。`check` 忽略 `INSERT_ROWS`。
+接着在同一张表上依次执行批量点查、前缀扫描、全表更新和两种混合负载。保留前序操作及预热写入，混合场景默认各预热 100 万次、正式执行 1 亿次。如需临时覆盖默认值，对比脚本支持 `THREADS` 和 `INSERT_ROWS`，混合负载还支持 `MIXED_WARMUP_OPS` 和 `MIXED_OPS`。同一轮的命令请沿用相同的环境变量。`check` 忽略 `INSERT_ROWS`。
 
 ```bash
 for id in B04 P01 U01 M01 M02; do
-  bash bin/first-wave.sh "$id" 1 || break
+  bash bin/compare.sh "$id" 1 || break
 done
 ```
 
@@ -101,7 +101,7 @@ I01 使用 `load` 创建新表，默认在表名前缀后加上 `_c1000`。表�
 
 ## Fluss 建表选项
 
-`bin/ycsb.sh load fluss` 和 `bash bin/first-wave.sh` 在新建 Fluss 表时自动读取 [conf/fluss.properties](conf/fluss.properties)，默认使用 WAL + COMPACTED。
+`bin/ycsb.sh load fluss` 和 `bash bin/compare.sh` 在新建 Fluss 表时自动读取 [conf/fluss.properties](conf/fluss.properties)，默认使用 WAL + COMPACTED。
 
 ```properties
 table.changelog.image=WAL
@@ -113,7 +113,7 @@ table.kv.format=COMPACTED
 
 ## 切换写入模式
 
-[单端脚本](bin/ycsb.sh) 和 [第一波脚本](bin/first-wave.sh) 都按数据库选择默认写入模式。[Fluss](conf/fluss.properties) 默认异步，[HBase](conf/hbase.properties) 默认同步。该设置适用于装载、I01、U01 和混合负载中的写入。只读场景不创建写入对象。
+[单端脚本](bin/ycsb.sh) 和 [对比脚本](bin/compare.sh) 都按数据库选择默认写入模式。[Fluss](conf/fluss.properties) 默认异步，[HBase](conf/hbase.properties) 默认同步。该设置适用于装载、I01、U01 和混合负载中的写入。只读场景不创建写入对象。
 
 | 参数 | Fluss | HBase |
 |---|---|---|

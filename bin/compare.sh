@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo "Usage: bash bin/first-wave.sh {check|baseline|I01|B04|P01|U01|M01|M02} [1|2|3] [table-prefix]" >&2
+    echo "Usage: bash bin/compare.sh {check|baseline|I01|B04|P01|U01|M01|M02} [1|2|3] [table-prefix]" >&2
     exit 2
 }
 

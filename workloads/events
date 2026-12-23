@@ -11,7 +11,7 @@ verifypercent=1
 seed=20261216
 warmup.seed.offset=100
 
-# first-wave.sh check loads a separate small table and verifies B04 batches.
+# compare.sh check loads a separate small table and verifies B04 batches.
 check.recordcount=1000000
 check.operationcount=100
 check.verifypercent=100
